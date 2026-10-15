@@ -1,8 +1,11 @@
 # TinyFlow
 
-A tiny (120k parameters) flow matching model for generating MNIST digits.
+Tiny flow matching models for generating MNIST digits and CelebA images.
+The MNIST model has 120k parameters.
+The CelebA model has 2M parameters.
 
-![sampling](sampling.gif)
+<img src="mnist.gif" alt="mnist" width="512"/>
+<img src="celeba.gif" alt="celeba" width="512"/>
 
 ## Dependencies
 
@@ -10,29 +13,22 @@ The only dependencies are [PyTorch](https://pytorch.org/) (including Torchvision
 
 ## How to run
 
-To generate samples without training a new model run:
+Two models are included, `mnist.pt` and `celeba.pt`, which can be used with `--skip-train` to generate samples and check FID without training:
 ```bash
-python main.py --skip-train  --ckpt model.pt --gif sampling.gif
+python main.py --skip-train --ckpt mnist.pt  --gif mnist.gif  --sampling-steps 50 --end-time 0.5
+python main.py --skip-train --ckpt celeba.pt --gif celeba.gif --sampling-steps 50 --end-time 0.5
 ```
-This will load the model weights `model.pt`.\
-The file `sampling.gif` will be created/overwritten, showing how the model generates MNIST digits.
+dont ask me why, but integrating until $t=0.5$ seems to give better results than integrating until $t=1.0$.
 
-To train the model and then generate some samples run:
+To train and generate samples, run:
 ```bash
-python main.py --ckpt model.pt --gif sampling.gif
+python main.py --dataset mnist --ckpt mnist.pt
 ```
-It will download the MNIST dataset if it's not already present.\
-It will save the model weights to `model.pt`.
-
-To check the FID of the model `model.pt` run:
+for MNIST, or
 ```bash
-python main.py --skip-train --ckpt model.pt --fid 10000
+python main.py --dataset celeba --ckpt celeba.pt --embedding-dim 384 --heads 6 --depth 12 --batch-size 256 --lr 1e-3 --ema 0.9999 --train-steps 100000
 ```
-This will download 100MB of Inception-v3 weights.\
-The train set has a FID of 1.76.\
-The included model has a FID of 4.16.\
-This might seem like a big difference, however, the train set plus some noise with σ=0.02 already has a FID of 21.92....\
-Personally, I don't think FID is a good measure of fidelity in this case.
+for CelebA.
 
 ## Settings
 
@@ -40,11 +36,12 @@ The following command line arguments are available:
 
 | Argument | Default | Description |
 | --- | --- | --- |
+| `--dataset` | `mnist` | `mnist` or `celeba` |
 | `--embedding-dim` | 96 | Token embedding dimension |
 | `--depth` | 8 | Number of times the shared transformer block is applied |
 | `--heads` | 8 | Number of attention heads, must divide `--embedding-dim` |
 | `--patch-size` | 4 | Patch size |
-| `--patch-stride` | 4 | Patch stride, must divide `28 - patch-size` |
+| `--patch-stride` | 4 | Patch stride, must divide `image size - patch-size` |
 | `--train-steps` | 64000 | Number of training steps |
 | `--batch-size` | 512 | Batch size |
 | `--lr` | 3e-3 | Learning rate |
@@ -54,34 +51,27 @@ The following command line arguments are available:
 | `--ckpt` | `model.pt` | Checkpoint filename |
 | `--skip-train` | False | Skip training and only sample from the model |
 | `--sampling-steps` | 15 | Number of sampling steps |
-| `--cfg` | 1.0 | Classifier-free guidance scale, 1 is conditioned sampling, 0 is unconditioned  |
+| `--cfg` | 1.25 | Classifier-free guidance scale |
 | `--gif` | none | Output GIF filename, no GIF is made unless this is set |
 | `--fid` | 0 | Number of samples used to compute FID, 0 disables |
 | `--train-seed` | 0 | RNG seed for training |
 | `--gif-seed` | 0 | RNG seed for the samples shown in the GIF |
 | `--fid-seed` | 0 | RNG seed for the samples used to compute FID |
 
-With `--skip-train` the model options are read from the checkpoint, so `--embedding-dim`, `--depth`, `--heads`, `--patch-size` and `--patch-stride` are ignored.
-
-So, for example, you can run:
-```bash
-python main.py --train-steps 10000 --batch-size 256 --lr 1e-3
-```
-or
-```bash
-python main.py --skip-train --ckpt model.pt --gif my_sampling.gif --sampling-steps 100 --gif-seed 42
-```
+With `--skip-train` some options are read from the checkpoint, so `--dataset`, `--embedding-dim`, `--depth`, `--heads`, `--patch-size`, and `--patch-stride` are ignored.\
+Calculating FID will download 100MB of Inception-v3 weights.
+I don't think FID is a very good metric here, but it is included nevertheless.
 
 ## Architecture
 
 Some notable architectural choices:
 - The model is a vision transformer.
+- The flow operates directly in pixel space, rather than in a latent space. That is, there is no VAE or other encoder/decoder involved.
 - Given the input $x_t$, the model is trained to directly predict $x_1$, rather than predicting the velocity field $v_t$ of the flow.
-- The model does _not_ see $t$, it only sees $x_t$. The noise level has to be inferred from the input itself.
-- A single transformer block is applied 8 times with shared weights.
-- $t$ is drawn from a logit-normal distribution, $t = \sigma(z)$ where $\sigma$ is the sigmoid function and $z \sim \mathcal{N}(0, 1)$ is standard normally distributed.
+- The model is conditioned on $t$ via an extra time token, a sinusoidal embedding of $t$ followed by a linear layer.
+- A single transformer block is applied `--depth` times with shared weights.
 - An exponential moving average of the model weights is maintained during training and used for sampling.
-- Self rolled attention is used as this is faster than the built in `scaled_dot_product_attention` in this minimal example.
+- For small heads (dimension < 32, as in the MNIST model) self rolled attention is used as this is faster than the built in `scaled_dot_product_attention`; for larger heads `scaled_dot_product_attention` is faster.
 - The output head has no weights itself; it is the transpose of the patch projection.
-- The model is conditioned on the digit class via an extra class token.
+- The model is conditioned on an extra class token.
 - During training the class is dropped 10% of the time (`--class-dropout`), this enables classifier-free guidance.
