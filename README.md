@@ -15,10 +15,9 @@ The only dependencies are [PyTorch](https://pytorch.org/) (including Torchvision
 
 Two models are included, `mnist.pt` and `celeba.pt`, which can be used with `--skip-train` to generate samples and check FID without training:
 ```bash
-python main.py --skip-train --ckpt mnist.pt  --gif mnist.gif  --sampling-steps 50 --end-time 0.5
+python main.py --skip-train --ckpt mnist.pt  --gif mnist.gif  --sampling-steps 50
 python main.py --skip-train --ckpt celeba.pt --gif celeba.gif --sampling-steps 50 --end-time 0.5
 ```
-dont ask me why, but integrating until $t=0.5$ seems to give better results than integrating until $t=1.0$.
 
 To train and generate samples, run:
 ```bash
@@ -70,7 +69,7 @@ Some notable architectural choices:
 - The flow operates directly in pixel space, rather than in a latent space. That is, there is no VAE or other encoder/decoder involved.
 - Given the input $x_t$, the model is trained to directly predict $x_1$, rather than predicting the velocity field $v_t$ of the flow.
 - The model is conditioned on $t$ via an extra time token, a sinusoidal embedding of $t$ followed by a linear layer.
-- A single transformer block is applied `--depth` times with shared weights.
+- A single transformer block is applied `--depth` times with shared weights, with a small learned per-depth embedding added at each iteration.
 - An exponential moving average of the model weights is maintained during training and used for sampling.
 - For small heads (dimension < 32, as in the MNIST model) self rolled attention is used as this is faster than the built in `scaled_dot_product_attention`; for larger heads `scaled_dot_product_attention` is faster.
 - The output head has no weights itself; it is the transpose of the patch projection.

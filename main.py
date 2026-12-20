@@ -49,6 +49,7 @@ class Model(nn.Module):
         self.pos = nn.Parameter(torch.randn(1, self.g * self.g, embedding_dim) * .02)
         self.cls = nn.Embedding(num_classes + 1, embedding_dim) # + 1 for the NULL class
         self.time = nn.Linear(embedding_dim, embedding_dim)
+        self.depth_emb = nn.Parameter(torch.randn(depth, 1, 1, embedding_dim) * .02)
         self.block = Block(embedding_dim, heads)
         self.norm = nn.LayerNorm(embedding_dim)
 
@@ -60,7 +61,7 @@ class Model(nn.Module):
         s = self.time(sinusoidal_embedding(t, h.shape[-1])).unsqueeze(1) # [B] -> [B, 1, D]
         h = torch.cat([c, s, h], 1) # prepend class and time tokens -> [B, 2 + N, D]
         for i in range(self.depth):
-            h = self.block(h)
+            h = self.block(h + self.depth_emb[i])
         h = self.norm(h[:, 2:]) # drop class and time tokens -> [B, N, D]
         h = h.transpose(1, 2).unflatten(2, (self.g, self.g)).contiguous() # [B, N, D] -> [B, D, g, g]
         return F.conv_transpose2d(h, self.proj.weight, stride=self.patch_stride) # [B, D, g, g] -> [B, C, H, W]
@@ -113,16 +114,17 @@ def train(model, X, Y, steps, batch_size, lr, warmup, ema_decay, class_dropout):
             x1, y = unit_from_uint8(X[idx]), Y[idx]
             drop = torch.rand(batch_size, device=device) < class_dropout # drop class to learn unconditional too
             y = torch.where(drop, model.num_classes, y)
-            t = torch.arange(batch_size, device=device) + torch.rand(1, device=device)
-            t = t / batch_size # even spread over (0, 1) to reduce variance
+            u = (torch.arange(batch_size, device=device) + torch.rand(1, device=device)) / batch_size
+            t = torch.sigmoid(torch.special.ndtri(u.clamp(1e-5, 1 - 1e-5)) * 0.8 - 0.8) # shifted logit-normal spread
             x0 = torch.randn_like(x1)
             tt = t.view(-1, 1, 1, 1)
             xt = (1 - tt) * x0 + tt * x1
             with torch.autocast(device.type, torch.bfloat16):
                 x1_pred = fwd(xt, t, y)
-                loss = ((x1_pred - x1) ** 2).mean()
+            loss = (((x1_pred.float() - x1) / (1 - tt).clamp(min=0.2)) ** 2).mean()
             opt.zero_grad(set_to_none=True)
             loss.backward()
+            nn.utils.clip_grad_norm_(params, 1.0)
             opt.step()
             sched.step()
             with torch.no_grad():
@@ -142,6 +144,8 @@ def train(model, X, Y, steps, batch_size, lr, warmup, ema_decay, class_dropout):
 def predict(model, xt, t, y, cfg):
     t = torch.full((len(xt),), t, device=xt.device)
     with torch.autocast(xt.device.type, torch.bfloat16):
+        if cfg == 1.0 or model.num_classes == 0:
+            return model(xt, t, y).float()
         xx, tt = torch.cat([xt, xt]), torch.cat([t, t])
         yy = torch.cat([y, torch.full_like(y, model.num_classes)]) # conditional and unconditional
         c, u = model(xx, tt, yy).float().chunk(2)
@@ -280,6 +284,7 @@ if __name__ == '__main__':
         print(f'{dataset_name} train {len(dataset["train_x"])} test {len(dataset["test_x"])}')
     
     if args.skip_train:
+        ckpt['model'].setdefault('depth_emb', torch.zeros_like(model.depth_emb))
         model.load_state_dict(ckpt['model'])
     else:
         torch.manual_seed(args.train_seed)
