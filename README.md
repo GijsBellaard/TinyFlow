@@ -51,7 +51,8 @@ The following command line arguments are available:
 | `--ckpt` | `model.pt` | Checkpoint filename |
 | `--skip-train` | False | Skip training and only sample from the model |
 | `--sampling-steps` | 15 | Number of sampling steps |
-| `--cfg` | 1.25 | Classifier-free guidance scale |
+| `--end-time` | 1.0 | Integration end time |
+| `--cfg` | 1.0 | Classifier-free guidance scale |
 | `--gif` | none | Output GIF filename, no GIF is made unless this is set |
 | `--fid` | 0 | Number of samples used to compute FID, 0 disables |
 | `--train-seed` | 0 | RNG seed for training |

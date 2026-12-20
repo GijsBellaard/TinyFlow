@@ -212,7 +212,7 @@ def calculate_fid(model, train, test, n, steps, cfg, end_time=1.0, batch=512):
 
     train_stats = stats(train[:n])
     test_stats = stats(test[:n])
-    samples_stats = stats(sample(model, n, steps, cfg, end_time=1.0, batch=batch))
+    samples_stats = stats(sample(model, n, steps, cfg, end_time=end_time, batch=batch))
 
     print(f'fid train vs test {frechet_distance(*train_stats, *test_stats):.2f}')
     print(f'fid model vs test {frechet_distance(*samples_stats, *test_stats):.2f}')
@@ -238,7 +238,7 @@ if __name__ == '__main__':
     # sampling parameters
     p.add_argument('--sampling-steps', type=int, default=15)
     p.add_argument('--end-time', type=float, default=1.0)
-    p.add_argument('--cfg', type=float, default=1)
+    p.add_argument('--cfg', type=float, default=1.0)
     # gif, fid, checkpoint, skip training
     p.add_argument('--gif', default=None)
     p.add_argument('--ckpt', default='model.pt')
@@ -274,8 +274,10 @@ if __name__ == '__main__':
     param_count = sum(q.numel() for q in model.parameters())
     print(f'{param_count} params')
 
-    dataset = load_data(dataset_name)
-    print(f'{dataset_name} train {len(dataset["train_x"])} test {len(dataset["test_x"])}')
+    dataset = None
+    if not args.skip_train or args.fid:
+        dataset = load_data(dataset_name)
+        print(f'{dataset_name} train {len(dataset["train_x"])} test {len(dataset["test_x"])}')
     
     if args.skip_train:
         model.load_state_dict(ckpt['model'])
