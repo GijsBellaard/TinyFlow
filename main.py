@@ -194,7 +194,7 @@ def sample(model, n, steps, cfg, end_time=1.0, batch=512):
             t = j * dt
             x1 = predict(model, xt, t, y, cfg)
             xt = xt + (x1 - xt) / (1 - t) * dt
-        out.append(uint8_from_unit(xt))
+        out.append(uint8_from_unit(x1))
     return torch.cat(out)
 
 def calculate_fid(model, train, test, n, steps, cfg, end_time=1.0, batch=512):
