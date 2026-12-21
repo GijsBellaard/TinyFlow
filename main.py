@@ -152,7 +152,7 @@ def predict(model, xt, t, y, cfg):
     return u + cfg * (c - u)
 
 @torch.no_grad()
-def make_sampling_gif(model, path, steps, cfg, end_time=1.0, size=10):
+def make_sampling_gif(model, path, steps, cfg, end_time=0.9, size=10):
     model.eval()
     gif = []
     device = next(model.parameters()).device
@@ -181,7 +181,7 @@ def frechet_distance(m1, c1, m2, c2): # frechet distance between two gaussians
     return (((m1 - m2) ** 2).sum() + c1.trace() + c2.trace() - 2 * s).item()
 
 @torch.no_grad()
-def sample(model, n, steps, cfg, end_time=1.0, batch=512):
+def sample(model, n, steps, cfg, end_time=0.9, batch=512):
     model.eval()
     out = []
     device = next(model.parameters()).device
@@ -197,7 +197,7 @@ def sample(model, n, steps, cfg, end_time=1.0, batch=512):
         out.append(uint8_from_unit(x1))
     return torch.cat(out)
 
-def calculate_fid(model, train, test, n, steps, cfg, end_time=1.0, batch=512):
+def calculate_fid(model, train, test, n, steps, cfg, end_time=0.9, batch=512):
     from torchvision.models import inception_v3, Inception_V3_Weights
     device = next(model.parameters()).device
     inc = inception_v3(weights=Inception_V3_Weights.DEFAULT, transform_input=False).to(device).eval()
@@ -241,7 +241,7 @@ if __name__ == '__main__':
     p.add_argument('--class-dropout', type=float, default=0.1)
     # sampling parameters
     p.add_argument('--sampling-steps', type=int, default=15)
-    p.add_argument('--end-time', type=float, default=1.0)
+    p.add_argument('--end-time', type=float, default=0.9)
     p.add_argument('--cfg', type=float, default=1.0)
     # gif, fid, checkpoint, skip training
     p.add_argument('--gif', default=None)

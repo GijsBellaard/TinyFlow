@@ -16,7 +16,7 @@ The only dependencies are [PyTorch](https://pytorch.org/) (including Torchvision
 Two models are included, `mnist.pt` and `celeba.pt`, which can be used with `--skip-train` to generate samples and check FID without training:
 ```bash
 python main.py --skip-train --ckpt mnist.pt  --gif mnist.gif  --sampling-steps 50
-python main.py --skip-train --ckpt celeba.pt --gif celeba.gif --sampling-steps 50 --end-time 0.9
+python main.py --skip-train --ckpt celeba.pt --gif celeba.gif --sampling-steps 50
 ```
 
 To train and generate samples, run:
@@ -50,7 +50,7 @@ The following command line arguments are available:
 | `--ckpt` | `model.pt` | Checkpoint filename |
 | `--skip-train` | False | Skip training and only sample from the model |
 | `--sampling-steps` | 15 | Number of sampling steps |
-| `--end-time` | 1.0 | Integration end time |
+| `--end-time` | 0.9 | Integration end time |
 | `--cfg` | 1.0 | Classifier-free guidance scale |
 | `--gif` | none | Output GIF filename, no GIF is made unless this is set |
 | `--fid` | 0 | Number of samples used to compute FID, 0 disables |
